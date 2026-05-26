@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <script>
+    // Default to LIGHT. Honor saved preference if user has toggled before.
+    (function () {
+      try {
+        var saved = localStorage.getItem('sia-theme');
+        document.documentElement.setAttribute('data-theme', saved || 'light');
+      } catch (e) {}
+    })();
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Shop Inventory Analyzer</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- Screen 1: Session Start -->
+    <section class="screen active" id="screen-session" data-screen="session">
+      <header class="top-bar">
+        <h1>Shop Inventory Analyzer</h1>
+        <p class="sub">Start a new field session</p>
+        <button class="theme-toggle" data-theme-toggle aria-label="Toggle theme"></button>
+      </header>
+      <main class="pad">
+        <label class="field">
+          <span class="label">Application ID</span>
+          <input type="text" id="appIdInput" inputmode="text" autocomplete="off"
+                 placeholder="e.g. APP-2026-001234" />
+          <small class="hint">This ID links all captures in this session.</small>
+        </label>
+        <label class="field">
+          <span class="label">Agent Name (optional)</span>
+          <input type="text" id="agentNameInput" autocomplete="off" placeholder="e.g. Ravi K." />
+        </label>
+        <button class="btn primary block" id="startSessionBtn">Start Session</button>
+        <p class="foot">Captures stay on this device until you export the result.</p>
+      </main>
+    </section>
+
+    <!-- Screen 2: Consent -->
+    <section class="screen" id="screen-consent" data-screen="consent">
+      <header class="top-bar">
+        <h1>Camera Consent</h1>
+        <button class="theme-toggle" data-theme-toggle aria-label="Toggle theme"></button>
+      </header>
+      <main class="pad">
+        <div class="card">
+          <h3>We need your camera</h3>
+          <ul class="check-list">
+            <li>Capture shop signage, certificate, QR machine and inventory.</li>
+            <li>Images are processed on your device.</li>
+            <li>Nothing is uploaded without your consent.</li>
+          </ul>
+        </div>
+        <label class="consent-row">
+          <input type="checkbox" id="consentChk" />
+          <span>I agree to open the camera for this session.</span>
+        </label>
+        <button class="btn primary block" id="consentContinueBtn" disabled>Open Camera</button>
+        <button class="btn ghost block" id="consentBackBtn">Back</button>
+      </main>
+    </section>
+
+    <!-- Screen 3: Camera + Capture -->
+    <section class="screen" id="screen-camera" data-screen="camera">
+      <div class="camera-wrap">
+        <video id="camVideo" autoplay playsinline muted></video>
+        <canvas id="camOverlay"></canvas>
+
+        <div class="cam-topbar">
+          <!-- Compact target pill (icon + label + tiny status). Replaces the
+               old big center watermark to free up viewport space. -->
+          <span class="pill target-pill" id="targetPill">
+            <span class="t-icon" id="targetIcon">📷</span>
+            <span class="t-label" id="targetLabel">Preparing</span>
+            <span class="t-sep"></span>
+            <span class="t-status" id="targetStatus">Looking…</span>
+          </span>
+          <span class="pill small" id="progressPill">0 / 0</span>
+        </div>
+
+        <!-- Brief splash title that appears for ~1.2s when target changes,
+             then fades out so it never covers the camera permanently. -->
+        <div class="cam-flash-title" id="camFlashTitle">
+          <div class="cft-icon" id="camFlashIcon">📷</div>
+          <div class="cft-text" id="camFlashText">CAPTURE</div>
+        </div>
+
+        <!-- Always-visible center aim frame — gives the user a reference
+             rectangle to compose into. Pulses when nothing is detected. -->
+        <div class="aim-frame" id="aimFrame">
+          <span class="ac tl"></span><span class="ac tr"></span>
+          <span class="ac bl"></span><span class="ac br"></span>
+          <span class="ax-h"></span><span class="ax-v"></span>
+        </div>
+
+        <!-- Detected-object label list overlay (top-right under the progress pill). -->
+        <div class="detected-list" id="detectedList" aria-live="polite"></div>
+
+        <!-- Floating theme toggle on camera screen (bottom-left). -->
+        <button class="theme-toggle floating" data-theme-toggle
+                style="top: auto; bottom: calc(110px + var(--safe-bot)); right: 14px;"
+                aria-label="Toggle theme"></button>
+
+        <div class="cam-instruction" id="camInstruction">
+          <div class="prompt" id="promptText">Getting ready...</div>
+          <div class="hint" id="hintText"></div>
+        </div>
+
+        <div class="cam-controls">
+          <button class="btn ghost" id="skipTargetBtn">Skip</button>
+          <button class="btn capture" id="manualCaptureBtn" title="Manual capture">
+            <span class="cap-ring"></span>
+          </button>
+          <button class="btn ghost" id="finishBtn">Finish</button>
+        </div>
+
+        <div class="flash" id="flash"></div>
+      </div>
+    </section>
+
+    <!-- Screen 4: Processing -->
+    <section class="screen" id="screen-processing" data-screen="processing">
+      <header class="top-bar">
+        <h1>Analyzing...</h1>
+        <button class="theme-toggle" data-theme-toggle aria-label="Toggle theme"></button>
+      </header>
+      <main class="pad center">
+        <div class="spinner"></div>
+        <p id="processingStatus">Preparing analysis…</p>
+        <div class="bar"><div class="bar-fill" id="procBar"></div></div>
+      </main>
+    </section>
+
+    <!-- Screen 5: Results -->
+    <section class="screen" id="screen-results" data-screen="results">
+      <header class="top-bar">
+        <h1>Analysis Result</h1>
+        <p class="sub" id="resultSessionSub"></p>
+        <button class="theme-toggle" data-theme-toggle aria-label="Toggle theme"></button>
+      </header>
+      <main class="pad">
+        <div class="tabs">
+          <button class="tab active" data-tab="summary">Summary</button>
+          <button class="tab" data-tab="details">Details</button>
+          <button class="tab" data-tab="images">Images</button>
+          <button class="tab" data-tab="json">JSON</button>
+        </div>
+
+        <div class="tab-panel active" data-panel="summary">
+          <div class="stat-grid" id="statGrid"></div>
+          <div class="card" id="narrativeCard">
+            <h3>Narrative</h3>
+            <p id="narrativeText"></p>
+          </div>
+        </div>
+
+        <div class="tab-panel" data-panel="details">
+          <div id="detailsList"></div>
+        </div>
+
+        <div class="tab-panel" data-panel="images">
+          <div class="img-grid" id="imgGrid"></div>
+        </div>
+
+        <div class="tab-panel" data-panel="json">
+          <div class="json-toolbar">
+            <button class="btn sm" id="copyJsonBtn">Copy</button>
+            <button class="btn sm" id="downloadJsonBtn">Download .json</button>
+          </div>
+          <pre id="jsonOut"></pre>
+        </div>
+
+        <div class="bottom-actions">
+          <button class="btn primary block" id="goFeedbackBtn">Review &amp; Correct Analysis</button>
+          <button class="btn ghost block" id="restartBtn">Start New Session</button>
+        </div>
+      </main>
+    </section>
+
+    <!-- Screen 6: Feedback / correction (autoresearch loop) -->
+    <section class="screen" id="screen-feedback" data-screen="feedback">
+      <header class="top-bar">
+        <h1>Review &amp; Correct</h1>
+        <p class="sub">Your edits train the analyzer.</p>
+        <button class="theme-toggle" data-theme-toggle aria-label="Toggle theme"></button>
+      </header>
+      <main class="pad">
+        <div class="card">
+          <h3>How was the analysis?</h3>
+          <div class="rating-row" id="ratingRow">
+            <button class="rate" data-rate="1">1</button>
+            <button class="rate" data-rate="2">2</button>
+            <button class="rate" data-rate="3">3</button>
+            <button class="rate" data-rate="4">4</button>
+            <button class="rate" data-rate="5">5</button>
+          </div>
+          <small class="hint">1 = poor · 5 = excellent</small>
+        </div>
+
+        <div class="feedback-grid">
+          <label class="field">
+            <span class="label">Shop name</span>
+            <input type="text" id="fbShopName" />
+            <small class="hint" id="fbShopNameOrig"></small>
+          </label>
+          <label class="field">
+            <span class="label">Shop type</span>
+            <select id="fbShopType"></select>
+            <small class="hint" id="fbShopTypeOrig"></small>
+          </label>
+          <label class="field">
+            <span class="label">Total items (approx)</span>
+            <input type="number" id="fbTotalItems" inputmode="numeric" min="0" step="1" />
+            <small class="hint" id="fbTotalItemsOrig"></small>
+          </label>
+          <label class="field">
+            <span class="label">Average item value (₹)</span>
+            <input type="number" id="fbUnitValue" inputmode="numeric" min="0" step="1" />
+            <small class="hint" id="fbUnitValueOrig"></small>
+          </label>
+          <label class="field">
+            <span class="label">QR / VPA</span>
+            <input type="text" id="fbQrVpa" />
+            <small class="hint" id="fbQrVpaOrig"></small>
+          </label>
+          <label class="field">
+            <span class="label">Notes (optional)</span>
+            <textarea id="fbNotes" rows="3" placeholder="Anything else the analyzer missed?"></textarea>
+          </label>
+        </div>
+
+        <div class="card learn-card">
+          <h3>Learning status</h3>
+          <div id="learnStats" class="learn-stats"></div>
+          <button class="btn sm" id="runExperimentBtn">Run improvement experiment</button>
+          <button class="btn sm" id="viewLogBtn">View experiment log</button>
+          <button class="btn sm ghost" id="exportLearnBtn">Export learnings.json</button>
+        </div>
+
+        <div class="bottom-actions">
+          <button class="btn primary block" id="submitFeedbackBtn">Submit feedback &amp; train</button>
+          <button class="btn ghost block" id="skipFeedbackBtn">Skip</button>
+        </div>
+
+        <pre id="experimentLogOut" class="hidden"></pre>
+      </main>
+    </section>
+
+  </div>
+
+  <!-- Third-party libraries loaded from CDN. All are optional fallbacks -
+       the app degrades gracefully if any fail to load. -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.21.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js" defer></script>
+
+  <script src="js/config.js" defer></script>
+  <script src="js/detector.js" defer></script>
+  <script src="js/camera.js" defer></script>
+  <script src="js/learn.js" defer></script>
+  <script src="js/analyzer.js" defer></script>
+  <script src="js/llm.js" defer></script>
+  <script src="js/ui.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

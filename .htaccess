@@ -1,0 +1,46 @@
+# Hostinger / Apache configuration for Shop Inventory Analyzer.
+# Forces HTTPS (camera APIs require secure context), sets permissive
+# camera permission, and caches the heavy CDN libs aggressively while
+# keeping app JS/CSS revalidated.
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Force HTTPS - camera requires secure origin
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Allow the page to use the camera
+  Header set Permissions-Policy "camera=(self), microphone=()"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header set X-Content-Type-Options "nosniff"
+
+  # CORS-friendly for JSON configs
+  <FilesMatch "\.(json)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+
+  # App JS/CSS: short cache, revalidate
+  <FilesMatch "\.(js|css|html)$">
+    Header set Cache-Control "public, max-age=300, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+# MIME types
+AddType application/json .json
+AddType text/javascript .js
+AddType image/jpeg .jpg
+AddType image/png .png
+
+# Default index
+DirectoryIndex index.html
+
+# Disable directory listing
+Options -Indexes
+
+# Block access to wiki markdown files from the public site (optional - comment out to expose)
+<FilesMatch "\.md$">
+  Require all denied
+</FilesMatch>

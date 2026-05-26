@@ -1,0 +1,35 @@
+{
+  "description": "LLM integration is OPTIONAL. Default is code-based analysis. Set enabled=true and provide apiKey to augment analysis with an LLM. API keys are only sent from the user's browser - never commit a real key to source control.",
+  "enabled": false,
+  "provider": "anthropic",
+  "providers": {
+    "anthropic": {
+      "endpoint": "https://api.anthropic.com/v1/messages",
+      "model": "claude-opus-4-7",
+      "apiKey": "",
+      "headers": {
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      "maxTokens": 1200
+    },
+    "openai": {
+      "endpoint": "https://api.openai.com/v1/chat/completions",
+      "model": "gpt-4o-mini",
+      "apiKey": "",
+      "maxTokens": 1200
+    },
+    "gemini": {
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+      "model": "gemini-1.5-flash",
+      "apiKey": "",
+      "maxTokens": 1200
+    }
+  },
+  "mode": "augment",
+  "notes": [
+    "mode=augment  -> LLM refines code analysis (shop type, value estimate narrative).",
+    "mode=replace  -> LLM produces the full JSON analysis from images + OCR text.",
+    "mode=off      -> Equivalent to enabled=false."
+  ]
+}

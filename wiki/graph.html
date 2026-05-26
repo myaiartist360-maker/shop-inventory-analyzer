@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Shop Inventory Analyzer — Codebase Graph</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0d1117;font-family:'Segoe UI',monospace}
+  #graph{width:100vw;height:100vh}
+  #panel{position:fixed;top:12px;left:12px;background:#161b22;color:#c9d1d9;
+         padding:14px 16px;border-radius:8px;border:1px solid #30363d;
+         font-size:13px;max-width:280px;z-index:10}
+  #panel h2{color:#58a6ff;font-size:15px;margin-bottom:8px}
+  #detail{margin-top:10px;border-top:1px solid #30363d;padding-top:10px;
+          font-size:12px;color:#8b949e;min-height:40px}
+  #search{position:fixed;top:12px;right:12px;background:#161b22;
+          border:1px solid #30363d;color:#c9d1d9;padding:8px 12px;
+          border-radius:6px;font-size:13px;width:200px;z-index:10}
+  #search:focus{outline:none;border-color:#58a6ff}
+  #legend{position:fixed;bottom:16px;left:12px;background:#161b22;
+          border:1px solid #30363d;border-radius:8px;padding:12px;
+          font-size:11px;color:#8b949e;z-index:10}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+</style>
+</head>
+<body>
+<div id="panel">
+  <h2>🌐 Shop Inventory Analyzer</h2>
+  <div id="stats"></div>
+  <div id="detail">Click a node to inspect</div>
+</div>
+<input id="search" placeholder="Search nodes…" oninput="doSearch(this.value)"/>
+<div id="graph"></div>
+<div id="legend"></div>
+<script>
+const COLORS={ui:'#4E79A7',control:'#B07AA1',config:'#EDC948',capture:'#76B7B2',
+              detect:'#59A14F',analyze:'#F28E2B',augment:'#E15759',other:'#BAB0AC'};
+
+const RAW_NODES = [
+  { id: 'index.html',      label: 'index.html',      layer: 'ui',      type: 'HTML entry',
+    file: 'index.html', degree: 1,
+    summary: 'Single-page shell; loads CDN ML libs and project JS modules via defer.' },
+  { id: 'style.css',       label: 'style.css',       layer: 'ui',      type: 'stylesheet',
+    file: 'css/style.css', degree: 1,
+    summary: 'Mobile-first dark theme with safe-area insets and 100dvh camera.' },
+  { id: 'UI',              label: 'UI',              layer: 'ui',      type: 'module',
+    file: 'js/ui.js', degree: 2,
+    summary: 'Screen switching, tabs, results rendering with XSS escaping.' },
+  { id: 'app',             label: 'app',             layer: 'control', type: 'controller',
+    file: 'js/app.js', degree: 1,
+    summary: 'Top-level orchestrator; owns session state; walks capture targets.' },
+  { id: 'Config',          label: 'Config',          layer: 'config',  type: 'module',
+    file: 'js/config.js', degree: 1,
+    summary: 'Loads capture-targets and llm-config JSON at runtime.' },
+  { id: 'CaptureTargets',  label: 'CaptureTargets',  layer: 'config',  type: 'config file',
+    file: 'config/capture-targets.json', degree: 5,
+    summary: 'Master rules — target list, thresholds, keyword / unit-value tables.' },
+  { id: 'LLMConfig',       label: 'LLMConfig',       layer: 'config',  type: 'config file',
+    file: 'config/llm-config.json', degree: 2,
+    summary: 'Optional provider / mode / API key for LLM augmentation.' },
+  { id: 'Camera',          label: 'Camera',          layer: 'capture', type: 'module',
+    file: 'js/camera.js', degree: 2,
+    summary: 'getUserMedia wrapper, overlay, capture trigger.' },
+  { id: 'AutoCapture',     label: 'AutoCapture',     layer: 'capture', type: 'concept',
+    file: 'js/camera.js (loop)', degree: 1,
+    summary: 'Stability check that fires when score holds for holdMs ms.' },
+  { id: 'Detector',        label: 'Detector',        layer: 'detect',  type: 'module',
+    file: 'js/detector.js', degree: 3,
+    summary: 'Live and post-capture evaluation — OCR, QR, COCO, image stats.' },
+  { id: 'Analyzer',        label: 'Analyzer',        layer: 'analyze', type: 'module',
+    file: 'js/analyzer.js', degree: 2,
+    summary: 'Deterministic synthesis — shop name, type, QR, inventory, value.' },
+  { id: 'LLM',             label: 'LLM',             layer: 'augment', type: 'module',
+    file: 'js/llm.js', degree: 1,
+    summary: 'Optional augmentation via Anthropic / OpenAI / Gemini.' }
+];
+
+const RAW_EDGES = [
+  // app depends on
+  { from: 'app', to: 'Config' },
+  { from: 'app', to: 'Camera' },
+  { from: 'app', to: 'Detector' },
+  { from: 'app', to: 'Analyzer' },
+  { from: 'app', to: 'LLM' },
+  { from: 'app', to: 'UI' },
+  { from: 'app', to: 'CaptureTargets' },
+  // Camera depends on
+  { from: 'Camera', to: 'Detector' },
+  { from: 'Camera', to: 'CaptureTargets' },
+  { from: 'Camera', to: 'AutoCapture' },
+  // AutoCapture
+  { from: 'AutoCapture', to: 'Camera' },
+  { from: 'AutoCapture', to: 'Detector' },
+  { from: 'AutoCapture', to: 'CaptureTargets' },
+  // Detector
+  { from: 'Detector', to: 'CaptureTargets' },
+  // Analyzer
+  { from: 'Analyzer', to: 'CaptureTargets' },
+  { from: 'Analyzer', to: 'Detector' },
+  // LLM
+  { from: 'LLM', to: 'LLMConfig' },
+  { from: 'LLM', to: 'Analyzer' },
+  // Config
+  { from: 'Config', to: 'CaptureTargets' },
+  { from: 'Config', to: 'LLMConfig' },
+  // UI
+  { from: 'UI', to: 'index.html' },
+  // index.html
+  { from: 'index.html', to: 'style.css' },
+  { from: 'index.html', to: 'app' }
+];
+
+const layers=[...new Set(RAW_NODES.map(n=>n.layer||'other'))];
+document.getElementById('legend').innerHTML=
+  layers.map(l=>`<div style="margin:3px 0"><span class="dot" style="background:${COLORS[l]||COLORS.other}"></span>${l}</div>`).join('');
+
+document.getElementById('stats').innerHTML=
+  `${RAW_NODES.length} nodes · ${RAW_EDGES.length} edges`;
+
+const nodes=new vis.DataSet(RAW_NODES.map(n=>({
+  id:n.id, label:n.label,
+  title:`<b>${n.label}</b><br><i>${n.type||''}</i><br>${n.file||''}`,
+  color:{background:COLORS[n.layer]||COLORS.other,border:'#1a1a2e',
+         highlight:{background:'#FFD700',border:'#1a1a2e'}},
+  size:Math.max(10,(n.degree||1)*6),
+  font:{color:'#fff',size:n.degree>3?14:12},
+  borderWidth:n.degree>4?3:1,
+})));
+
+const edges=new vis.DataSet(RAW_EDGES.map((e,i)=>({
+  id:i,from:e.from,to:e.to,arrows:'to',
+  color:{color:'#333',opacity:0.8},
+  smooth:{type:'continuous',roundness:0.3},
+})));
+
+const net=new vis.Network(
+  document.getElementById('graph'),{nodes,edges},
+  {physics:{solver:'forceAtlas2Based',
+    forceAtlas2Based:{gravitationalConstant:-55,springLength:130,damping:0.5},
+    stabilization:{iterations:250}},
+   interaction:{hover:true,keyboard:true,tooltipDelay:150}}
+);
+
+net.on('click',p=>{
+  if(!p.nodes.length)return;
+  const n=RAW_NODES.find(x=>x.id===p.nodes[0]);
+  document.getElementById('detail').innerHTML=
+    `<b style="color:#c9d1d9">${n.label}</b><br>`+
+    `<span style="color:#58a6ff">${n.type||''}</span><br>`+
+    `<span style="color:#8b949e">${n.file||''}</span>`+
+    (n.summary?`<br><br>${n.summary}`:'');
+});
+
+function doSearch(q){
+  if(!q){nodes.update(RAW_NODES.map(n=>({id:n.id,hidden:false})));return;}
+  nodes.update(RAW_NODES.map(n=>({id:n.id,hidden:!n.label.toLowerCase().includes(q.toLowerCase())})));
+}
+</script>
+</body>
+</html>

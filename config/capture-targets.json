@@ -1,0 +1,76 @@
+{
+  "version": "1.0",
+  "description": "Master capture targets. Camera module walks these in order. Auto-capture fires when detector returns confidence >= autoCaptureThreshold for holdMs continuous frames.",
+  "autoCaptureThreshold": 0.72,
+  "holdMs": 900,
+  "maxRetakeSec": 45,
+  "targets": [
+    {
+      "id": "shop_name",
+      "label": "Shop Name / Signboard",
+      "prompt": "Point camera at the shop name signboard. Keep text level and readable.",
+      "hint": "Frame the whole signboard in view.",
+      "detectors": ["text_density", "largest_text_region"],
+      "minTextChars": 4,
+      "required": true
+    },
+    {
+      "id": "certificate",
+      "label": "Shop Certificate / License",
+      "prompt": "Focus on the shop registration certificate or trade license.",
+      "hint": "Hold steady, avoid glare.",
+      "detectors": ["text_density", "document_edge"],
+      "minTextChars": 40,
+      "required": true
+    },
+    {
+      "id": "qr_machine",
+      "label": "QR / Payment Machine",
+      "prompt": "Show the QR code or payment machine (POS / UPI QR).",
+      "hint": "Bring the QR square fully inside the green box.",
+      "detectors": ["qr_code", "text_density"],
+      "required": true
+    },
+    {
+      "id": "inventory_wide",
+      "label": "Inventory - Wide Shot",
+      "prompt": "Take a wide shot of the shop interior showing shelves and products.",
+      "hint": "Capture as many shelves / items as possible.",
+      "detectors": ["object_count"],
+      "minObjects": 6,
+      "required": true
+    },
+    {
+      "id": "inventory_closeup",
+      "label": "Inventory - Close Up",
+      "prompt": "Move closer and capture a detailed shelf or counter.",
+      "hint": "Fill the frame with products.",
+      "detectors": ["object_count"],
+      "minObjects": 3,
+      "required": false
+    }
+  ],
+  "shopTypeKeywords": {
+    "grocery": ["grocery", "kirana", "general store", "provision", "mart", "supermarket"],
+    "pharmacy": ["pharmacy", "medical", "chemist", "drug", "medicos"],
+    "electronics": ["electronics", "mobile", "computer", "laptop", "digital"],
+    "apparel": ["garment", "clothing", "fashion", "boutique", "apparel", "textiles"],
+    "food": ["restaurant", "cafe", "bakery", "sweets", "hotel", "dhaba", "tiffin"],
+    "stationery": ["stationery", "book", "xerox", "print"],
+    "hardware": ["hardware", "paints", "plumbing", "electrical"],
+    "jewellery": ["jewellery", "jewelry", "gold", "silver", "ornaments"],
+    "salon": ["salon", "beauty", "parlour", "parlor", "spa"]
+  },
+  "unitValueINR": {
+    "grocery": 120,
+    "pharmacy": 180,
+    "electronics": 2200,
+    "apparel": 650,
+    "food": 90,
+    "stationery": 45,
+    "hardware": 280,
+    "jewellery": 12000,
+    "salon": 250,
+    "default": 200
+  }
+}
